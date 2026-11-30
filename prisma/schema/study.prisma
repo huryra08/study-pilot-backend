@@ -1,0 +1,239 @@
+model Subject {
+  id          String   @id @default(uuid(7))
+  name        String
+  description String?
+  color       String   @default("#6366f1")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  notes         Note[]
+  quizzes       Quiz[]
+  flashcards    Flashcard[]
+  revisionPlans RevisionPlan[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("subjects")
+}
+
+model Note {
+  id            String         @id @default(uuid(7))
+  title         String
+  sourceType    NoteSourceType
+  fileName      String?
+  mimeType      String?
+  fileSize      Int?
+  content       String         @db.Text
+  wordCount     Int            @default(0)
+  isEmbedded    Boolean        @default(false)
+  isPinned      Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjectId     String
+  subject       Subject        @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  chunks     NoteChunk[]
+  summaries  Summary[]
+  flashcards Flashcard[]
+  quizzes    Quiz[]
+  chats      ChatSession[]
+
+  @@index([userId, subjectId])
+  @@index([createdAt])
+  @@map("notes")
+}
+
+// RAG storage. Embeddings are kept as float arrays and ranked by cosine similarity in
+// the service layer. Swap `embedding` for a pgvector column to move ranking into SQL.
+model NoteChunk {
+  id         String   @id @default(uuid(7))
+  index      Int
+  content    String   @db.Text
+  embedding  Float[]
+  createdAt  DateTime @default(now())
+  noteId     String
+  note       Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@unique([noteId, index])
+  @@index([noteId])
+  @@map("note_chunks")
+}
+
+model Summary {
+  id        String   @id @default(uuid(7))
+  style     String   @default("concise")
+  content   String   @db.Text
+  keyPoints String[]
+  createdAt DateTime @default(now())
+  noteId    String
+  note      Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([noteId])
+  @@map("summaries")
+}
+
+model Flashcard {
+  id            String    @id @default(uuid(7))
+  front         String
+  back          String
+  isAiGenerated Boolean   @default(true)
+  box           Int       @default(1) // Leitner box 1..5
+  nextReviewAt  DateTime  @default(now())
+  lastReviewedAt DateTime?
+  createdAt     DateTime  @default(now())
+  noteId        String?
+  note          Note?     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  subjectId     String
+  subject       Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([subjectId, nextReviewAt])
+  @@index([noteId])
+  @@map("flashcards")
+}
+
+model Quiz {
+  id         String     @id @default(uuid(7))
+  title      String
+  difficulty Difficulty @default(MEDIUM)
+  createdAt  DateTime   @default(now())
+  noteId     String?
+  note       Note?      @relation(fields: [noteId], references: [id], onDelete: SetNull)
+  subjectId  String
+  subject    Subject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  questions QuizQuestion[]
+  attempts  QuizAttempt[]
+
+  @@index([subjectId])
+  @@map("quizzes")
+}
+
+model QuizQuestion {
+  id           String       @id @default(uuid(7))
+  position     Int
+  type         QuestionType @default(MCQ)
+  question     String
+  options      String[]
+  correctIndex Int
+  explanation  String?
+  quizId       String
+  quiz         Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, position])
+  @@map("quiz_questions")
+}
+
+model QuizAttempt {
+  id         String   @id @default(uuid(7))
+  score      Int
+  total      Int
+  percentage Float
+  answers    Json
+  createdAt  DateTime @default(now())
+  quizId     String
+  quiz       Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([quizId])
+  @@map("quiz_attempts")
+}
+
+model ChatSession {
+  id        String   @id @default(uuid(7))
+  title     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  noteId    String?
+  note      Note?    @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  messages ChatMessage[]
+
+  @@index([userId])
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id        String      @id @default(uuid(7))
+  role      ChatRole
+  content   String      @db.Text
+  sources   Json?
+  createdAt DateTime    @default(now())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("chat_messages")
+}
+
+model RevisionPlan {
+  id         String   @id @default(uuid(7))
+  title      String
+  examDate   DateTime
+  hoursPerDay Float   @default(2)
+  createdAt  DateTime @default(now())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjectId  String
+  subject    Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  tasks RevisionTask[]
+
+  @@index([userId])
+  @@map("revision_plans")
+}
+
+model RevisionTask {
+  id        String             @id @default(uuid(7))
+  date      DateTime           @db.Date
+  topic     String
+  activity  String
+  minutes   Int
+  status    RevisionTaskStatus @default(PENDING)
+  planId    String
+  plan      RevisionPlan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId, date])
+  @@map("revision_tasks")
+}
+
+model AiUsageLog {
+  id               String    @id @default(uuid(7))
+  feature          AiFeature
+  model            String
+  promptTokens     Int       @default(0)
+  completionTokens Int       @default(0)
+  costUsd          Float     @default(0)
+  latencyMs        Int       @default(0)
+  success          Boolean   @default(true)
+  error            String?
+  createdAt        DateTime  @default(now())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([feature, createdAt])
+  @@map("ai_usage_logs")
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid(7))
+  action    String
+  entity    String?
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId])
+  @@map("activity_logs")
+}

@@ -1,0 +1,65 @@
+model User {
+  id                  String     @id @default(uuid(7))
+  name                String
+  email               String     @unique
+  password            String
+  role                Role       @default(USER)
+  status              UserStatus @default(ACTIVE)
+  emailVerified       Boolean    @default(false)
+  needPasswordChange  Boolean    @default(false)
+  failedLoginAttempts Int        @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  dailyAiLimit        Int        @default(50)
+  isDeleted           Boolean    @default(false)
+  deletedAt           DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  refreshTokens RefreshToken[]
+  otps          Otp[]
+  subjects      Subject[]
+  notes         Note[]
+  quizAttempts  QuizAttempt[]
+  chatSessions  ChatSession[]
+  revisionPlans RevisionPlan[]
+  aiUsageLogs   AiUsageLog[]
+  activityLogs  ActivityLog[]
+
+  @@index([role])
+  @@index([status])
+  @@map("users")
+}
+
+// Hashed refresh tokens: enables rotation + reuse detection + logout revocation.
+model RefreshToken {
+  id         String    @id @default(uuid(7))
+  tokenHash  String    @unique
+  family     String
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  userAgent  String?
+  ipAddress  String?
+  createdAt  DateTime  @default(now())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([family])
+  @@map("refresh_tokens")
+}
+
+model Otp {
+  id        String     @id @default(uuid(7))
+  codeHash  String
+  purpose   OtpPurpose
+  attempts  Int        @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime   @default(now())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("otps")
+}

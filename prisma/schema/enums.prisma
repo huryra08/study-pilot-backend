@@ -1,0 +1,53 @@
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  USER
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+  DELETED
+}
+
+enum OtpPurpose {
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+}
+
+enum NoteSourceType {
+  PDF
+  DOCX
+  TEXT
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum QuestionType {
+  MCQ
+  TRUE_FALSE
+}
+
+enum ChatRole {
+  USER
+  ASSISTANT
+}
+
+enum RevisionTaskStatus {
+  PENDING
+  DONE
+  SKIPPED
+}
+
+enum AiFeature {
+  SUMMARY
+  FLASHCARDS
+  QUIZ
+  CHAT
+  REVISION_PLAN
+  EMBEDDING
+}
