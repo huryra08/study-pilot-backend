@@ -40,6 +40,7 @@ const post = async <T>(path: string, body: unknown): Promise<T> => {
   }
 
   // Up to 3 tries total. Waits 2s, then 4s when Gemini says it is busy.
+  // A 429 (rate limit) is NOT retried here, so the daily quota is not wasted.
   let res = await attempt()
   for (let retry = 1; retry <= 2 && isTransient(res.status); retry++) {
     await sleep(2000 * 2 ** (retry - 1))
@@ -128,12 +129,33 @@ export const generateStructured = async <S extends ZodType>(
   throw new AppError(502, 'The AI returned an invalid structured response. Please try again.')
 }
 
+// Free tier allows about 30,000 embedding tokens per minute. We estimate ~4 chars per token
+// and keep each minute under a safe budget, pausing between batches when needed.
+const EMBED_BATCH_SIZE = 5
+const EMBED_TOKENS_PER_MINUTE = 12000
+
 export const embedTexts = async (texts: string[], taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY') => {
   const out: number[][] = []
   let chars = 0
-  // batchEmbedContents accepts up to 100 items per call.
-  for (let i = 0; i < texts.length; i += 50) {
-    const batch = texts.slice(i, i + 50)
+  let windowStart = Date.now()
+  let windowTokens = 0
+
+  for (let i = 0; i < texts.length; i += EMBED_BATCH_SIZE) {
+    const batch = texts.slice(i, i + EMBED_BATCH_SIZE)
+    const batchTokens = Math.ceil(batch.reduce((n, t) => n + t.length, 0) / 4)
+
+    // If this batch would push us over the per-minute budget, wait for the next minute window.
+    if (windowTokens > 0 && windowTokens + batchTokens > EMBED_TOKENS_PER_MINUTE) {
+      const wait = 60_000 - (Date.now() - windowStart)
+      if (wait > 0) await sleep(wait + 500)
+      windowStart = Date.now()
+      windowTokens = 0
+    }
+    if (Date.now() - windowStart >= 60_000) {
+      windowStart = Date.now()
+      windowTokens = 0
+    }
+
     const response = await post<{ embeddings?: { values: number[] }[] }>(
       `models/${config.ai.embedding_model}:batchEmbedContents`,
       {
@@ -150,6 +172,7 @@ export const embedTexts = async (texts: string[], taskType: 'RETRIEVAL_DOCUMENT'
     }
     out.push(...response.embeddings.map((e) => e.values))
     chars += batch.reduce((n, t) => n + t.length, 0)
+    windowTokens += batchTokens
   }
   // Embedding API reports no token counts; estimate (~4 chars/token) for cost monitoring.
   return { data: out, usage: { promptTokens: Math.ceil(chars / 4), completionTokens: 0 } as AiUsage }

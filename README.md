@@ -19,6 +19,12 @@ npm test
 
 Production: `npm run db:deploy && npm start` (start uses `tsx`, so no extension rewriting is needed).
 
+## Vercel
+
+Vercel serves the Express app from `src/app.ts`; `src/server.ts` is for running a persistent local server. Add `DATABASE_URL`, `JWT_ACCESS_SECRET`, and `JWT_REFRESH_SECRET` to the project's Production Environment Variables in Vercel. Add `FRONTEND_URL`, `GEMINI_API_KEY`, and SMTP settings as needed. Keep these values in Vercel's environment settings rather than deploying `.env` files; `.vercelignore` excludes them from uploads.
+
+Deploy with `npm exec -- vercel deploy --prod`.
+
 ## Coverage of the requirements
 
 | Requirement | Where |
