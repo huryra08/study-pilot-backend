@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup'
 
 export default defineConfig({
-  entry: { index: 'api/index.ts', server: 'src/server.ts' },
+  entry: { server: 'src/server.ts' },
   format: ['esm'],
   target: 'node20',
   outDir: 'dist',
@@ -9,7 +9,6 @@ export default defineConfig({
   bundle: true,
   splitting: false,
   sourcemap: true,
-  // Bundle everything (including node_modules) except packages that must stay external.
   noExternal: [/.*/],
   external: ['@prisma/client', 'pg', 'pg-native'],
   banner: {

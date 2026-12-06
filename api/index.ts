@@ -1,3 +1,2 @@
-import app from '../src/app'
-
-export default app
+// @ts-ignore: built by tsup before deploy
+export { default } from './handler.js'
